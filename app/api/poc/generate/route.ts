@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateJson } from "@/lib/gemini";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireOrgMember, isUuid } from "@/lib/serverAuth";
+import { rateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,6 +12,8 @@ export async function POST(req: NextRequest) {
 
     const auth = await requireOrgMember(req, orgId, "manager");
     if (!auth.ok) return auth.response;
+    const limited = rateLimit(`poc-gen:${auth.userId}`, 10, 60_000);
+    if (limited) return limited;
 
     if (!isUuid(deficiencyId)) {
       return NextResponse.json({ error: "Invalid deficiencyId" }, { status: 400 });

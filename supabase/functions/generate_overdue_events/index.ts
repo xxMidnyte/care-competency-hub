@@ -1,16 +1,12 @@
 // supabase/functions/generate_overdue_events/index.ts
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkEdgeSecret } from "../_shared/auth.ts";
 
 function json(status: number, data: unknown) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { "Content-Type": "application/json" },
   });
-}
-
-function originFromReq(req: Request) {
-  const u = new URL(req.url);
-  return `${u.protocol}//${u.host}`;
 }
 
 Deno.serve(async (req) => {
@@ -20,13 +16,12 @@ Deno.serve(async (req) => {
   const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const EDGE_SECRET = Deno.env.get("EDGE_FUNCTION_SECRET") || "";
 
-  if (EDGE_SECRET) {
-    const provided = req.headers.get("x-edge-secret") || "";
-    if (provided !== EDGE_SECRET) return json(401, { error: "Unauthorized" });
-  }
+  const denied = checkEdgeSecret(req);
+  if (denied) return denied;
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
-  const base = originFromReq(req);
+  // Always call sibling functions via SUPABASE_URL, never an origin derived from the request.
+  const base = SUPABASE_URL;
   const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
 
   // 1) Load overdue assignments (keep select minimal to avoid schema surprises)
@@ -54,10 +49,29 @@ Deno.serve(async (req) => {
   const staffMap = new Map<string, { full_name: string | null; auth_user_id: string | null }>();
   for (const s of staffRows || []) staffMap.set(s.id, { full_name: s.full_name ?? null, auth_user_id: s.auth_user_id ?? null });
 
+  // Dedupe: skip assignments that already got an overdue event today, so a
+  // daily cron doesn't spam the feed with the same event every run.
+  const alreadyFlagged = new Set<string>();
+  {
+    const { data: existing, error: exErr } = await supabase
+      .from("org_events")
+      .select("entity_id")
+      .eq("event_type", "assignment_overdue")
+      .in("entity_id", assignments.map((a: any) => a.id))
+      .gte("created_at", `${today}T00:00:00Z`);
+    if (exErr) console.error("overdue dedupe lookup failed; continuing without dedupe", exErr);
+    for (const e of existing || []) if (e.entity_id) alreadyFlagged.add(e.entity_id);
+  }
+
   let emitted = 0;
   let processed = 0;
+  let skipped = 0;
 
   for (const a of assignments || []) {
+    if (alreadyFlagged.has(a.id)) {
+      skipped++;
+      continue;
+    }
     const staff = staffMap.get(a.staff_id) || { full_name: null, auth_user_id: null };
 
     const res = await fetch(`${base}/functions/v1/emit_event`, {
@@ -92,5 +106,5 @@ Deno.serve(async (req) => {
     }
   }
 
-  return json(200, { ok: true, overdue_found: assignments.length, emitted, processed });
+  return json(200, { ok: true, overdue_found: assignments.length, emitted, processed, skipped });
 });

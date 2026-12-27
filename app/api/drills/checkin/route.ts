@@ -1,12 +1,16 @@
 // app/api/drills/checkin/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabaseClient";
+import { rateLimit, clientIp } from "@/lib/rateLimit";
 
 /**
  * POST /api/drills/checkin
  * Body: { station_id: string, name: string, role?: string }
  */
 export async function POST(req: NextRequest) {
+  const limited = rateLimit(`checkin:${clientIp(req)}`, 30, 60_000);
+  if (limited) return limited;
+
   try {
     const body = await req.json();
     const { station_id, name, role } = body as {

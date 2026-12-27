@@ -1,6 +1,7 @@
 // app/api/contact/route.ts
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { rateLimit, clientIp } from "@/lib/rateLimit";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -19,6 +20,9 @@ type ContactPayload = {
 };
 
 export async function POST(request: Request) {
+  const limited = rateLimit(`contact:${clientIp(request)}`, 5, 10 * 60_000);
+  if (limited) return limited;
+
   try {
     const body = (await request.json()) as Partial<ContactPayload>;
 

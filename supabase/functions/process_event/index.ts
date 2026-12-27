@@ -1,10 +1,10 @@
 // supabase/functions/process_event/index.ts
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkEdgeSecret } from "../_shared/auth.ts";
 
 type ProcessEventBody = { event_id: string };
 
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, x-edge-secret, authorization",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -138,11 +138,8 @@ Deno.serve(async (req) => {
   const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const EDGE_SECRET = Deno.env.get("EDGE_FUNCTION_SECRET") || "";
 
-  // Secret-gate
-  if (EDGE_SECRET) {
-    const provided = req.headers.get("x-edge-secret") || "";
-    if (provided !== EDGE_SECRET) return json(401, { error: "Unauthorized" });
-  }
+  const denied = checkEdgeSecret(req);
+  if (denied) return denied;
 
   const body = (await req.json().catch(() => null)) as ProcessEventBody | null;
   if (!body?.event_id) return json(400, { error: "event_id is required" });

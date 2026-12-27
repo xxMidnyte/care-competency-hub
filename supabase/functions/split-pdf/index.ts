@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { PDFDocument } from 'https://esm.sh/pdf-lib'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -27,6 +28,8 @@ const CATEGORY_MAP: Record<string, string> = {
 const OFFICIAL_CATEGORIES = ["HR", "Clinical", "Safety", "Emergency", "Infection Control", "Administrative", "Other"]
 
 const CHUNK_SIZE = 8
+const MAX_BASE64_CHARS = 14_000_000 // ~10 MB PDF
+const MAX_PAGES = 300
 
 const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') ?? ''
 const GEMINI_MODEL = 'gemini-3.6-flash'
@@ -39,10 +42,10 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 async function extractPolicyMetadata(pageBase64: string) {
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [
           {
@@ -86,18 +89,32 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
-    const { fileBase64, batchId, startIdx = 0 } = await req.json()
-
-    if (!fileBase64 || !batchId) {
-      return new Response(JSON.stringify({ error: 'fileBase64 and batchId are required' }), {
-        status: 400,
+    const reply = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
+
+    // The gateway accepts the public anon key, so verify a real signed-in user here.
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    if (!token) return reply(401, { error: 'Authentication required' })
+    const authClient = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!)
+    const { data: userData, error: userErr } = await authClient.auth.getUser(token)
+    if (userErr || !userData.user) return reply(401, { error: 'Invalid or expired session' })
+
+    const { fileBase64, batchId, startIdx: rawStart = 0 } = await req.json()
+
+    if (typeof fileBase64 !== 'string' || !fileBase64 || typeof batchId !== 'string' || !batchId) {
+      return reply(400, { error: 'fileBase64 and batchId are required' })
     }
+    if (fileBase64.length > MAX_BASE64_CHARS) return reply(413, { error: 'File too large (10 MB max)' })
+    const startIdx = Number(rawStart)
+    if (!Number.isInteger(startIdx) || startIdx < 0) return reply(400, { error: 'Invalid startIdx' })
 
     const pdfBytes = Uint8Array.from(atob(fileBase64), (c) => c.charCodeAt(0))
     const pdfDoc = await PDFDocument.load(pdfBytes)
     const totalChunksFound = pdfDoc.getPageCount()
+    if (totalChunksFound > MAX_PAGES) return reply(413, { error: `Too many pages (${MAX_PAGES} max)` })
     const endIdx = Math.min(startIdx + CHUNK_SIZE, totalChunksFound)
 
     const policies = []
@@ -126,7 +143,8 @@ serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    console.error('split-pdf failed', error)
+    return new Response(JSON.stringify({ error: 'Failed to process PDF' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })

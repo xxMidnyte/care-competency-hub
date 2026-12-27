@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateJson } from "@/lib/gemini";
 import { requireUser } from "@/lib/serverAuth";
+import { rateLimit } from "@/lib/rateLimit";
 
 const LANGUAGE_LABELS: Record<string, string> = {
   en: "English",
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireUser(req);
     if (!auth.ok) return auth.response;
+    const limited = rateLimit(`ai-gen:${auth.userId}`, 10, 60_000);
+    if (limited) return limited;
 
     const body = (await req.json().catch(() => ({}))) as Partial<GenerateBody>;
 
