@@ -30,6 +30,19 @@ export async function POST(request: Request) {
       );
     }
 
+    const str = (v: unknown, max: number) => typeof v === "string" && v.length <= max;
+    if (
+      !str(body.name, 200) ||
+      !str(body.email, 254) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email as string) ||
+      !str(body.organization, 200) ||
+      !str(body.role ?? "", 200) ||
+      !str(body.staffSize ?? "", 50) ||
+      !str(body.message, 5000)
+    ) {
+      return NextResponse.json({ error: "Invalid input." }, { status: 400 });
+    }
+
     const payload: ContactPayload = {
       name: body.name,
       email: body.email,

@@ -2,6 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { generateJson } from "@/lib/gemini";
+import { requireUser } from "@/lib/serverAuth";
 
 const LANGUAGE_LABELS: Record<string, string> = {
   en: "English",
@@ -46,7 +47,10 @@ function safeStr(v: unknown) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as Partial<GenerateBody>;
+    const auth = await requireUser(req);
+    if (!auth.ok) return auth.response;
+
+    const body = (await req.json().catch(() => ({}))) as Partial<GenerateBody>;
 
     const {
       title,
@@ -64,7 +68,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Title is required." }, { status: 400 });
     }
 
-    if (!roles || !Array.isArray(roles) || roles.length === 0) {
+    if (
+      title.length > 300 ||
+      description.length > 2000 ||
+      specialInstructions.length > 2000
+    ) {
+      return NextResponse.json({ error: "Input too long." }, { status: 400 });
+    }
+
+    if (!roles || !Array.isArray(roles) || roles.length === 0 || roles.length > 20) {
       return NextResponse.json(
         { error: "At least one role is required." },
         { status: 400 }

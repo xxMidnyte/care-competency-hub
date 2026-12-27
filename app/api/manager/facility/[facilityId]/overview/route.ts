@@ -1,29 +1,18 @@
 // app/api/manager/facility/[facilityId]/overview/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-const supabase = createClient(url, serviceKey, {
-  auth: { persistSession: false },
-});
+import { supabaseAdmin as supabase } from "@/lib/supabaseAdmin";
+import { requireFacilityAccess } from "@/lib/serverAuth";
 
 type ParamsPromise = Promise<{ facilityId: string }>;
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: ParamsPromise }
 ) {
   const { facilityId } = await ctx.params;
 
-  // basic UUID sanity check
-  if (!/^[0-9a-fA-F-]{36}$/.test(facilityId)) {
-    return NextResponse.json(
-      { error: "Invalid facilityId" },
-      { status: 400 }
-    );
-  }
+  const auth = await requireFacilityAccess(req, facilityId, "manager");
+  if (!auth.ok) return auth.response;
 
   // 1) overall snapshot
   const { data: snapshot, error: snapErr } = await supabase

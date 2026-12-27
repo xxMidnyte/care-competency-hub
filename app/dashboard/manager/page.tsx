@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Facility = { id: string; name: string | null };
 type StaffMember = { id: string; full_name: string | null; email: string | null };
@@ -169,7 +170,7 @@ export default function ManagerDashboardPage() {
         setOverviewLoading(true);
         setOverviewError(null);
 
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/manager/facility/${selectedFacilityId}/overview`
         );
         const json = await res.json();

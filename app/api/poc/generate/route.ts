@@ -2,25 +2,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateJson } from "@/lib/gemini";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { requireOrgMember, isUuid } from "@/lib/serverAuth";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { deficiencyId, orgId, facilityId, customNotes } = body;
+    const { deficiencyId, orgId } = body;
 
-    if (!deficiencyId || !orgId) {
-      return NextResponse.json(
-        { error: "Missing deficiencyId or orgId" },
-        { status: 400 }
-      );
+    const auth = await requireOrgMember(req, orgId, "manager");
+    if (!auth.ok) return auth.response;
+
+    if (!isUuid(deficiencyId)) {
+      return NextResponse.json({ error: "Invalid deficiencyId" }, { status: 400 });
     }
+    // Bound user-supplied text that goes into the AI prompt.
+    const customNotes =
+      typeof body.customNotes === "string" ? body.customNotes.slice(0, 4000) : "";
 
     // 1) Fetch deficiency
     const { data: deficiency, error: defError } = await supabaseAdmin
       .from("survey_deficiencies")
       .select("*")
       .eq("id", deficiencyId)
-      .eq("org_id", orgId)
+      .eq("org_id", auth.orgId)
       .single();
 
     if (defError || !deficiency) {
@@ -38,8 +42,7 @@ You are a strict JSON generator and an expert in CMS/state survey compliance, sp
 You will create a Plan of Correction for the following deficiency.
 
 --- DEFICIENCY CONTEXT ---
-Organization ID: ${orgId}
-Facility ID: ${facilityId ?? "N/A"}
+Facility ID: ${deficiency.facility_id ?? "N/A"}
 Tag / Code: ${deficiency.tag_code ?? "Unknown"}
 Title: ${deficiency.title ?? "Not provided"}
 Severity: ${deficiency.severity ?? "N/A"}
@@ -116,7 +119,7 @@ Return your answer as a strict JSON object with this exact shape and nothing els
     const { data: poc, error: pocError } = await supabaseAdmin
       .from("survey_pocs")
       .insert({
-        org_id: orgId,
+        org_id: auth.orgId,
         deficiency_id: deficiencyId,
         immediate_actions: parsed.immediate_actions,
         correction_steps: parsed.correction_steps,
@@ -131,7 +134,7 @@ Return your answer as a strict JSON object with this exact shape and nothing els
         education_plan: parsed.education_plan,
         documentation_plan: parsed.documentation_plan,
         ai_raw: parsed,
-        generated_by: null, // can wire user.id later if you want
+        generated_by: auth.userId,
         status: "draft",
       })
       .select("*")

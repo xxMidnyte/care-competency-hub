@@ -15,7 +15,14 @@ export async function POST(req: NextRequest) {
       role?: string;
     };
 
-    if (!station_id || !name) {
+    if (
+      typeof station_id !== "string" ||
+      !/^[0-9a-fA-F-]{36}$/.test(station_id) ||
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.length > 120 ||
+      (role !== undefined && (typeof role !== "string" || role.length > 120))
+    ) {
       return NextResponse.json(
         { error: "Missing station_id or name." },
         { status: 400 }
@@ -43,7 +50,7 @@ export async function POST(req: NextRequest) {
       .insert({
         drill_id: station.drill_id,
         station_id: station.id,
-        name,
+        name: name.trim(),
         role: role ?? null,
         staff_id: null, // MVP: anonymous name entry
       })

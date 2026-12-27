@@ -1,90 +1,114 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { requireOrgMember, isUuid } from "@/lib/serverAuth";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
 
-  const orgId = searchParams.get("orgId");
+  const auth = await requireOrgMember(req, searchParams.get("orgId"), "staff");
+  if (!auth.ok) return auth.response;
+
   const facilityId = searchParams.get("facilityId");
   const category = searchParams.get("category");
   const q = searchParams.get("q");
   const includeArchived = searchParams.get("includeArchived") === "true";
 
-  if (!orgId) {
-    return NextResponse.json({ error: "orgId is required" }, { status: 400 });
-  }
-
   try {
     let query = supabaseAdmin
       .from("policies")
       .select("*")
-      .eq("org_id", orgId)
+      .eq("org_id", auth.orgId)
       .order("title", { ascending: true });
 
-    if (!includeArchived) {
-      query = query.eq("is_archived", false);
-    }
+    if (!includeArchived) query = query.eq("is_archived", false);
 
     if (facilityId && facilityId !== "all") {
+      if (!isUuid(facilityId)) {
+        return NextResponse.json({ error: "Invalid facilityId" }, { status: 400 });
+      }
       query = query.eq("facility_id", facilityId);
     }
 
-    if (category && category !== "All") {
-      query = query.eq("category", category);
-    }
+    if (category && category !== "All") query = query.eq("category", category);
 
-    // --- ENHANCED SEARCH LOGIC ---
     if (q) {
-      // This searches the title, description, AND the tags array
-      // Note: We cast tags to text for a broad partial match search
-      query = query.or(
-        `title.ilike.%${q}%,description.ilike.%${q}%,tags.cs.{"${q}"}`
-      );
+      // Strip characters that have meaning in a PostgREST .or() filter string
+      // so user input can't inject extra filter clauses.
+      const safe = q.replace(/[,()"'%*\\{}]/g, " ").trim().slice(0, 100);
+      if (safe) {
+        query = query.or(
+          `title.ilike.%${safe}%,description.ilike.%${safe}%,tags.cs.{"${safe}"}`
+        );
+      }
     }
 
     const { data, error } = await query;
-
     if (error) {
       console.error("GET /api/policies error:", error);
       return NextResponse.json({ error: "Failed to load" }, { status: 500 });
     }
-
     return NextResponse.json({ policies: data ?? [] });
   } catch (err) {
+    console.error("GET /api/policies exception:", err);
     return NextResponse.json({ error: "Unexpected error" }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { orgId, facilityId, title, description, fileUrl, category, tags, createdBy } = body;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+    const { orgId, facilityId, title, description, fileUrl, category, tags } = body;
 
-    if (!orgId || !title || !fileUrl) {
+    const auth = await requireOrgMember(req, orgId, "manager");
+    if (!auth.ok) return auth.response;
+
+    if (typeof title !== "string" || !title.trim() || typeof fileUrl !== "string" || !fileUrl) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    // Ensure tags are stored as a clean array for the database
-    const finalTags = Array.isArray(tags) ? tags : [];
+    // A facility, if given, must belong to the caller's org.
+    if (facilityId) {
+      if (!isUuid(facilityId)) {
+        return NextResponse.json({ error: "Invalid facilityId" }, { status: 400 });
+      }
+      const { data: fac } = await supabaseAdmin
+        .from("facilities")
+        .select("id")
+        .eq("id", facilityId)
+        .eq("org_id", auth.orgId)
+        .maybeSingle();
+      if (!fac) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    const finalTags = Array.isArray(tags)
+      ? tags.filter((t): t is string => typeof t === "string").slice(0, 20)
+      : [];
 
     const { data, error } = await supabaseAdmin
       .from("policies")
       .insert({
-        org_id: orgId,
+        org_id: auth.orgId,
         facility_id: facilityId ?? null,
-        title,
+        title: title.trim().slice(0, 300),
         description: description ?? null,
         file_url: fileUrl,
         category: category ?? "Other",
-        tags: finalTags, // Supabase handles the array conversion
-        created_by: createdBy ?? null,
+        tags: finalTags,
+        created_by: auth.userId, // from the verified session, not the body
       })
       .select("*")
       .single();
 
-    if (error) throw error;
+    if (error) {
+      console.error("POST /api/policies error:", error);
+      return NextResponse.json({ error: "Failed to create policy" }, { status: 500 });
+    }
     return NextResponse.json({ policy: data }, { status: 201 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    console.error("POST /api/policies exception:", err);
+    return NextResponse.json({ error: "Unexpected error" }, { status: 500 });
   }
 }

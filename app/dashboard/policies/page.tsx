@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Facility = {
   id: string;
@@ -97,7 +98,7 @@ export default function PoliciesPage() {
     if (opts?.search) params.set("q", opts.search);
     if (opts?.includeArchived) params.set("includeArchived", "true");
 
-    const res = await fetch(`/api/policies?${params.toString()}`);
+    const res = await apiFetch(`/api/policies?${params.toString()}`);
     const body = await res.json();
     setPolicies(body.policies ?? []);
     setLoadingPolicies(false);

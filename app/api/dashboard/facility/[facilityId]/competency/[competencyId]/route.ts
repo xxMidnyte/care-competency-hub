@@ -1,29 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-// Server-side Supabase client with service role
-const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
-  auth: { persistSession: false },
-});
+import { supabaseAdmin as supabase } from "@/lib/supabaseAdmin";
+import { requireFacilityAccess, isUuid } from "@/lib/serverAuth";
 
 type ParamsPromise = Promise<{ facilityId: string; competencyId: string }>;
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: ParamsPromise }
 ) {
   const { facilityId, competencyId } = await context.params;
 
-  // basic UUID sanity check
-  const uuidRegex = /^[0-9a-fA-F-]{36}$/;
-  if (!uuidRegex.test(facilityId) || !uuidRegex.test(competencyId)) {
-    return NextResponse.json(
-      { error: "Invalid facilityId or competencyId" },
-      { status: 400 }
-    );
+  const auth = await requireFacilityAccess(req, facilityId, "manager");
+  if (!auth.ok) return auth.response;
+  if (!isUuid(competencyId)) {
+    return NextResponse.json({ error: "Invalid competencyId" }, { status: 400 });
   }
 
   // Get overdue staff for this competency in this facility

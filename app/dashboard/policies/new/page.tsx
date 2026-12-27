@@ -5,6 +5,7 @@ import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Facility = {
   id: string;
@@ -176,7 +177,7 @@ export default function NewPolicyPage() {
           .filter((t) => t.length > 0) || [];
 
       // 5) Call API to create the policy row
-      const res = await fetch("/api/policies", {
+      const res = await apiFetch("/api/policies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

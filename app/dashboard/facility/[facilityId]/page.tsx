@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/apiFetch";
 
 type FacilityStats = {
   facility_id: string;
@@ -60,7 +61,7 @@ export default function FacilityDashboardPage() {
         setLoading(true);
         setError(null);
 
-        const res = await fetch(`/api/dashboard/facility/${facilityId}/stats`);
+        const res = await apiFetch(`/api/dashboard/facility/${facilityId}/stats`);
         const json = await res.json().catch(() => null);
 
         if (!res.ok || !json) {

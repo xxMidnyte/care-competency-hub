@@ -1,38 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabaseClient";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { requireFacilityAccess } from "@/lib/serverAuth";
 
-export async function GET(req: NextRequest) {
-  // Manually parse the facilityId from the URL:
-  // /api/dashboard/facility/<facilityId>/stats
-  const url = new URL(req.url);
-  const segments = url.pathname.split("/").filter(Boolean); // remove empty segments
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ facilityId: string }> }
+) {
+  const { facilityId } = await context.params;
 
-  const facilityIndex = segments.indexOf("facility");
-  const facilityId =
-    facilityIndex !== -1 && segments.length > facilityIndex + 1
-      ? segments[facilityIndex + 1]
-      : null;
+  const auth = await requireFacilityAccess(req, facilityId, "manager");
+  if (!auth.ok) return auth.response;
 
-  console.log("Parsed segments:", segments);
-  console.log("Resolved facilityId from URL:", facilityId);
-
-  if (!facilityId) {
-    return NextResponse.json(
-      { error: "Could not resolve facilityId from URL" },
-      { status: 400 }
-    );
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("facility_assignment_stats")
     .select("*")
     .eq("facility_id", facilityId)
     .single();
 
   if (error) {
-    console.error("Supabase facility_assignment_stats error:", error);
-    return NextResponse.json({ error }, { status: 400 });
+    console.error("facility_assignment_stats error:", error);
+    return NextResponse.json({ error: "Failed to load stats" }, { status: 400 });
   }
-
   return NextResponse.json(data);
 }

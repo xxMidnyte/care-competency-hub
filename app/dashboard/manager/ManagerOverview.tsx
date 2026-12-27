@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Snapshot = {
   facility_id: string;
@@ -38,7 +39,7 @@ export function ManagerOverview({ facilityId }: { facilityId: string }) {
         setLoading(true);
         setError(null);
 
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/manager/facility/${facilityId}/overview`
         );
         const json = await res.json();

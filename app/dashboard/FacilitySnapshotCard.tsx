@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Snapshot = {
   facility_id: string;
@@ -59,7 +60,7 @@ export function FacilitySnapshotCard({ facilityId, facilityName }: Props) {
         setLoading(true);
         setError(null);
 
-        const res = await fetch(`/api/dashboard/facility/${facilityId}`, {
+        const res = await apiFetch(`/api/dashboard/facility/${facilityId}`, {
           cache: "no-store",
         });
 
@@ -98,7 +99,7 @@ export function FacilitySnapshotCard({ facilityId, facilityName }: Props) {
     setStaffList([]);
 
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/dashboard/facility/${facilityId}/competency/${c.competency_id}`,
         { cache: "no-store" }
       );

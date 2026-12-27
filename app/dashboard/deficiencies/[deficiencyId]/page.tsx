@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Deficiency = {
   id: string;
@@ -188,7 +189,7 @@ export default function DeficiencyDetailPage() {
     setSuccess(null);
 
     try {
-      const res = await fetch("/api/poc/generate", {
+      const res = await apiFetch("/api/poc/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useRouter } from "next/navigation";
 import { useOrg } from "@/hooks/useOrg";
+import { apiFetch } from "@/lib/apiFetch";
 
 // ------------------------------
 // Option sets
@@ -234,7 +235,7 @@ export default function AIGeneratorPage() {
     setSavedCompetencyId(null);
 
     try {
-      const res = await fetch("/api/competencies/ai-generate", {
+      const res = await apiFetch("/api/competencies/ai-generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -331,7 +332,7 @@ export default function AIGeneratorPage() {
 
     setIsSaving(true);
     try {
-      const res = await fetch("/api/competencies", {
+      const res = await apiFetch("/api/competencies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
