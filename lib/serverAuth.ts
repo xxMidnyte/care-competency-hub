@@ -12,6 +12,7 @@ const RANK: Record<string, number> = {
   owner: 3,
   admin: 3,
   manager: 2,
+  instructor: 2,
   staff: 1,
 };
 
@@ -47,23 +48,49 @@ export async function requireOrgMember(
   if (!auth.ok) return auth;
   if (!isUuid(orgId)) return fail(400, "Invalid organization id.");
 
-  const { data, error } = await supabaseAdmin
-    .from("organization_members")
-    .select("role")
-    .eq("user_id", auth.userId)
-    .eq("organization_id", orgId)
-    .limit(1)
-    .maybeSingle();
+  // Mirrors public.app_org_rank() in supabase/rls: highest of
+  //  - an active organization_members row, or
+  //  - a staff_members row linked to this auth user (is_manager => manager, else staff).
+  const [members, staff] = await Promise.all([
+    supabaseAdmin
+      .from("organization_members")
+      .select("role")
+      .eq("user_id", auth.userId)
+      .eq("organization_id", orgId)
+      .eq("is_active", true),
+    supabaseAdmin
+      .from("staff_members")
+      .select("is_manager")
+      .eq("auth_user_id", auth.userId)
+      .eq("org_id", orgId),
+  ]);
 
-  if (error) {
-    console.error("requireOrgMember lookup error:", error);
+  if (members.error || staff.error) {
+    console.error("requireOrgMember lookup error:", members.error ?? staff.error);
     return fail(500, "Could not verify access.");
   }
-  // Same message for "not a member" and "no such org" to avoid leaking existence.
-  if (!data) return fail(403, "Forbidden.");
-  if ((RANK[data.role as string] ?? 0) < RANK[minRole]) return fail(403, "Forbidden.");
 
-  return { ...auth, orgId, role: data.role as string };
+  let bestRole = "";
+  let bestRank = 0;
+  for (const m of members.data ?? []) {
+    const rk = RANK[String(m.role).toLowerCase()] ?? 0;
+    if (rk > bestRank) {
+      bestRank = rk;
+      bestRole = String(m.role);
+    }
+  }
+  for (const s of staff.data ?? []) {
+    const rk = s.is_manager ? RANK.manager : RANK.staff;
+    if (rk > bestRank) {
+      bestRank = rk;
+      bestRole = s.is_manager ? "manager" : "staff";
+    }
+  }
+
+  // Same message for "not a member" and "no such org" to avoid leaking existence.
+  if (bestRank === 0 || bestRank < RANK[minRole]) return fail(403, "Forbidden.");
+
+  return { ...auth, orgId, role: bestRole };
 }
 
 /** Resolves the facility's org server-side, then checks membership. */

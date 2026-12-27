@@ -52,7 +52,6 @@ export default function SignupPage() {
     if (userId) {
       const { error: profileError } = await supabase.from("profiles").insert({
         id: userId,
-        email,
       });
 
       if (

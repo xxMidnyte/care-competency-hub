@@ -78,7 +78,7 @@ export function OnboardingWizard({
           .from("facilities")
           .insert({
             name: facility.name.trim(),
-            setting: facility.setting || null,
+            type: facility.setting || null,
             org_id: orgId,
           });
 
@@ -94,14 +94,15 @@ export function OnboardingWizard({
           .filter(Boolean);
 
         if (emails.length > 0) {
+          // staff_members.full_name is NOT NULL: fall back to the email's local part.
           const rows = emails.map((email) => ({
             email,
-            full_name: null,
+            full_name: email.split("@")[0],
             org_id: orgId,
           }));
 
           const { error: staffError } = await supabase
-            .from("staff")
+            .from("staff_members")
             .insert(rows);
 
           if (staffError) throw staffError;

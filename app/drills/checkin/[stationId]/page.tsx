@@ -3,7 +3,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { supabase } from "@/lib/supabaseClient";
 
 type StationInfo = {
   id: string;
@@ -52,14 +51,11 @@ export default function DrillCheckinPage() {
     async function loadStation() {
       setLoading(true);
 
-      const { data, error } = await supabase
-        .from("drill_stations")
-        .select("id, name")
-        .eq("id", stationId)
-        .maybeSingle();
+      const res = await fetch(`/api/drills/stations/${stationId}`);
+      const data = res.ok ? await res.json().catch(() => null) : null;
 
-      if (error) {
-        console.error("Drill station load error:", error);
+      if (!res.ok && res.status !== 404) {
+        console.error("Drill station load error:", res.status);
         setStation(null);
       } else if (data) {
         setStation({
