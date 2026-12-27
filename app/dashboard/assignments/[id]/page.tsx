@@ -399,12 +399,14 @@ export default function AssignmentDetailPage() {
 
   const reviewDone = !!row?.review_acknowledged_at;
   const quizDone = !!row?.quiz_completed_at;
+  // The server computes quiz_score (% of questions answered); completion needs every question answered.
+  const quizPassed = quizDone && (row?.quiz_score ?? 0) >= 100;
   const evidenceDone = !!(row?.evidence_type || row?.evidence_notes);
   const completed = !!row?.completed_at || (row?.status || "").toLowerCase() === "completed";
   const verified = !!row?.verified_at;
 
   const canComplete =
-    reviewDone && (quizQuestions.length === 0 || quizDone) && (!!evidenceType || !!evidenceNotes);
+    reviewDone && (quizQuestions.length === 0 || quizPassed) && (!!evidenceType || !!evidenceNotes);
 
   // Who can do what
   // Completion actions: assigned staff only (per your UI), and lock after verify
@@ -530,14 +532,16 @@ export default function AssignmentDetailPage() {
     setQuizSubmitting(true);
     setError(null);
 
-    const answered = Object.values(quizAnswers).filter((v) => (v || "").trim()).length;
+    const answered = quizQuestions.filter((_, i) => (quizAnswers[String(i + 1)] || "").trim()).length;
     const total = quizQuestions.length || 0;
-    const score = total > 0 ? Math.round((answered / total) * 100) : null;
+    const displayScore = total > 0 ? Math.round((answered / total) * 100) : null;
 
+    // p_quiz_score is IGNORED by the server (it recomputes the score from the answers);
+    // it is only sent so the call also works before supabase/rls/0005 has been applied.
     const { error: rpcErr } = await supabase.rpc("assignment_save_quiz", {
       p_assignment_id: row.id,
       p_quiz_answers: quizAnswers,
-      p_quiz_score: score,
+      p_quiz_score: displayScore,
     });
 
     setQuizSubmitting(false);
@@ -548,7 +552,11 @@ export default function AssignmentDetailPage() {
       return;
     }
 
-    setToast("Quiz saved ✓");
+    setToast(
+      answered < quizQuestions.length
+        ? `Saved — answer all ${quizQuestions.length} questions to finish the quiz`
+        : "Quiz saved ✓"
+    );
     await refreshRow();
   }
 
@@ -737,7 +745,7 @@ export default function AssignmentDetailPage() {
 
           <div className="flex flex-wrap gap-2">
             <span className={ui.chip}>Review: {reviewDone ? "✓" : "—"}</span>
-            <span className={ui.chip}>Quiz: {quizQuestions.length === 0 ? "N/A" : quizDone ? "✓" : "—"}</span>
+            <span className={ui.chip}>Quiz: {quizQuestions.length === 0 ? "N/A" : quizPassed ? "✓" : quizDone ? "Incomplete" : "—"}</span>
             <span className={ui.chip}>Evidence: {evidenceDone ? "✓" : "—"}</span>
             <span className={ui.chip}>Complete: {completed ? "✓" : "—"}</span>
             <span className={ui.chip}>Verified: {verified ? "✓" : "—"}</span>
@@ -819,7 +827,7 @@ export default function AssignmentDetailPage() {
               <div className="space-y-4">
                 <div>
                   <div className={ui.label}>Quiz</div>
-                  <p className={ui.pMuted}>Quick completion quiz. (Upgrade later to graded.)</p>
+                  <p className={ui.pMuted}>Answer every question to finish the quiz. (Answers are reviewed by your manager; this is not auto-graded.)</p>
                 </div>
 
                 {quizQuestions.length === 0 ? (
@@ -953,7 +961,7 @@ export default function AssignmentDetailPage() {
                 <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
                   <div className="flex flex-wrap gap-2">
                     <span className={ui.chip}>Review: {reviewDone ? "✓" : "—"}</span>
-                    <span className={ui.chip}>Quiz: {quizQuestions.length === 0 ? "N/A" : quizDone ? "✓" : "—"}</span>
+                    <span className={ui.chip}>Quiz: {quizQuestions.length === 0 ? "N/A" : quizPassed ? "✓" : quizDone ? "Incomplete" : "—"}</span>
                     <span className={ui.chip}>Evidence: {evidenceDone ? "✓" : "—"}</span>
                   </div>
 
@@ -1044,10 +1052,10 @@ export default function AssignmentDetailPage() {
                   </div>
                   <span
                     className={`text-sm ${
-                      quizQuestions.length === 0 || quizDone ? "text-emerald-300" : "text-foreground/50"
+                      quizQuestions.length === 0 || quizPassed ? "text-emerald-300" : "text-foreground/50"
                     }`}
                   >
-                    {quizQuestions.length === 0 ? "N/A" : quizDone ? "✓" : "—"}
+                    {quizQuestions.length === 0 ? "N/A" : quizPassed ? "✓" : quizDone ? "Incomplete" : "—"}
                   </span>
                 </div>
 
