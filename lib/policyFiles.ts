@@ -33,5 +33,6 @@ export function pathBelongsToOrg(path: string, orgId: string): boolean {
 }
 
 export function sanitizeFileName(name: string): string {
-  return name.replace(/[^\w.\-]+/g, "_").slice(-120);
+  // collapse ".." so a stored name can never trip the path-traversal check when it is read back
+  return name.replace(/[^\w.\-]+/g, "_").replace(/\.{2,}/g, ".").slice(-120);
 }

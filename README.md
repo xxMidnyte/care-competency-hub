@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Care Competency Hub
 
-## Getting Started
+Competency tracking, policies, drills and survey-readiness tools for care facilities
+(carecompetencyhub.com). Next.js (App Router) + Supabase + Gemini.
 
-First, run the development server:
+## Develop
 
 ```bash
+npm install
+cp .env.example .env.local   # fill in values (see below)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Scripts: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. CI runs all four on every push/PR.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Where | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | browser + server | Supabase client |
+| `SUPABASE_SERVICE_ROLE_KEY` | **server only** | admin client used by API routes after they check the caller |
+| `GEMINI_API_KEY` | server only | AI generation |
 
-## Learn More
+Edge functions (set as Supabase secrets): `EDGE_FUNCTION_SECRET` (required by `emit_event`,
+`process_event`, `generate_overdue_events`; they refuse to run without it).
 
-To learn more about Next.js, take a look at the following resources:
+## Security model
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Every `app/api/**` route authenticates the caller (`Authorization: Bearer <token>`, see
+  `lib/serverAuth.ts`) and resolves org/facility membership on the server. Client code calls
+  them through `lib/apiFetch.ts`. Never trust an `org_id` from a request body.
+- Row Level Security is on for every table; policies live in `supabase/rls/`
+  (read `supabase/rls/README.md` first). Run the numbered scripts in order in the SQL editor.
+- Policy PDFs are in a **private** bucket and served via short-lived signed URLs.
+- Assignment completion rules and quiz scoring are enforced in the database
+  (`0005_assignment_integrity.sql`), not just the UI.
+- `supabase/rls/tests/` holds a local Postgres test harness for those functions.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Known tech debt
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- ~120 lint warnings (`any` types, React-compiler hook rules) — downgraded from errors so CI gates new real errors.
+- Rate limiting is in-memory per server instance (use a shared store such as Upstash for strict limits).
+- Duplicate page trees (`/manager`, `/my-competencies` vs `/dashboard/...`).

@@ -124,7 +124,7 @@ export default function TalentDNAQuiz() {
         </div>
         <h1 className="text-4xl font-black text-foreground mb-6 leading-tight tracking-tight">Identify Your Talent DNA</h1>
         <p className="text-foreground/60 mb-12 text-xl leading-relaxed">
-          Choose the statement that describes you best. Don't overthink—trust your autopilot.
+          Choose the statement that describes you best. Don&apos;t overthink—trust your autopilot.
         </p>
         <button 
           onClick={() => setQuizStarted(true)}

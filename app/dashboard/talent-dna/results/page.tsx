@@ -212,7 +212,7 @@ export default function ResultsDashboard() {
               <p className="text-indigo-400 text-[10px] font-black uppercase mb-2 tracking-widest">Growth Pathway</p>
               <h3 className="text-2xl font-black mb-4 leading-tight">{recommendation?.trackName}</h3>
               <p className="text-foreground/50 text-sm mb-6 italic leading-relaxed">
-                "Your {top5[0]?.[0]} drive suggests a natural mastery for this trajectory."
+                &quot;Your {top5[0]?.[0]} drive suggests a natural mastery for this trajectory.&quot;
               </p>
               <button className="no-print w-full bg-indigo-600 hover:bg-indigo-500 py-4 rounded-xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 transition-all">
                 Accept Track <ArrowRight size={16} />

@@ -305,7 +305,7 @@ export default function AssignmentsPage() {
   const isLoadingAny = loading || orgLoading;
 
   const stats = useMemo(() => {
-    let total = assignments.length;
+    const total = assignments.length;
     let overdue = 0;
     let dueSoon = 0;
     let onTrack = 0;

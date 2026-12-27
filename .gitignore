@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local junk / supabase CLI state
+supabase/.temp/
+supabase/.branches/
+/*.txt
+/payload.json
+/pe.json
+!.env.example

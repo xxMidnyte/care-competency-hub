@@ -260,7 +260,7 @@ export default function MyCompetenciesPage() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    let total = rows.length;
+    const total = rows.length;
     let completed = 0;
     let overdue = 0;
     let dueSoon = 0;

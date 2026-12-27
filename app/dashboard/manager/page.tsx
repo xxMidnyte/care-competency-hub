@@ -506,7 +506,7 @@ export default function ManagerDashboardPage() {
   const isManagerOrAdmin = role === "admin" || role === "manager";
 
   const riskBadge = useMemo(() => {
-    return (risk: string | null) => {
+    const RiskBadge = (risk: string | null) => {
       if (!risk) return null;
       const base =
         "inline-flex items-center rounded-full px-2 py-1 text-[11px] font-semibold";
@@ -520,6 +520,7 @@ export default function ManagerDashboardPage() {
           : "bg-emerald-500/10 text-emerald-200 border border-emerald-500/30";
       return <span className={`${base} ${cls}`}>{risk}</span>;
     };
+    return RiskBadge;
   }, []);
 
   if (orgLoading || loading) {

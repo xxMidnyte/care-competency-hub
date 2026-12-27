@@ -11,6 +11,9 @@ const FEATURE_LABELS: Record<string, string> = {
   has_policy_module: "Policy & document hub",
   has_track_builder: "Career track builder",
   has_survey_shield: "SurveyShield (deficiency tracking)",
+  has_ai_builder: "AI competency builder",
+  has_tracks: "Career tracks",
+  has_deficiencies: "Deficiencies",
 };
 
 type StaffMemberRow = {
