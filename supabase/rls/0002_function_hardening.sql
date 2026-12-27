@@ -1,0 +1,14 @@
+-- 0002_function_hardening.sql — security fixes for assignment RPCs (found in live DB).
+-- Applied manually to production by the project owner from the SQL editor; kept here for the record.
+--
+-- 1. assignment_ack_review / _mark_complete / _save_evidence / _save_quiz:
+--    `if not (auth.uid() = v_staff_auth or is_org_manager(...))` evaluates to NULL
+--    (not false) when auth.uid() or v_staff_auth is NULL, and `if NULL` does not raise.
+--    => anonymous callers passed the check. Now: require auth.uid() and coalesce to false.
+-- 2. mark_assignment_complete / verify_assignment had NO permission check and were
+--    executable by anon (unused by the app) => execute revoked from everyone but service_role.
+-- 3. is_org_manager: pinned search_path, now counts 'owner'.
+-- 4. EXECUTE revoked from anon/public on the rest.
+--
+-- Follow-up (not done): assignment_save_quiz trusts the client-supplied quiz_score.
+-- See the exact statements in the review thread; they are idempotent (create or replace / revoke).
