@@ -1,6 +1,6 @@
 // app/api/drills/checkin/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabaseClient";
+import { supabaseAdmin as supabase } from "@/lib/supabaseAdmin";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 
 /**

@@ -21,36 +21,33 @@ export default function CreateOrgPage() {
       } = await supabase.auth.getUser();
       if (!user) throw new Error('Not signed in');
 
-      // 1. Create organization
-      const { data: org, error: orgError } = await supabase
-        .from('organizations')
-        .insert({
-          name,
-          created_by: user.id,
-        })
-        .select()
-        .single();
+      // Preferred: one atomic server-side call (see supabase/rls/0001_baseline_rls.sql).
+      const { error: rpcError } = await supabase.rpc('create_organization', {
+        org_name: name,
+      });
 
-      if (orgError) throw orgError;
+      if (rpcError) {
+        // PGRST202 = function not deployed yet -> keep the legacy path working.
+        if (rpcError.code !== 'PGRST202') throw rpcError;
 
-      // 2. Add user as OWNER in org
-      const { error: memberError } = await supabase
-        .from('organization_members')
-        .insert({
-          org_id: org.id,
-          user_id: user.id,
-          role: 'owner',
-        });
+        const { data: org, error: orgError } = await supabase
+          .from('organizations')
+          .insert({ name, created_by: user.id })
+          .select()
+          .single();
+        if (orgError) throw orgError;
 
-      if (memberError) throw memberError;
+        const { error: memberError } = await supabase
+          .from('organization_members')
+          .insert({ org_id: org.id, user_id: user.id, role: 'owner' });
+        if (memberError) throw memberError;
 
-      // 3. Update profile default_org_id
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({ default_org_id: org.id })
-        .eq('id', user.id);
-
-      if (profileError) throw profileError;
+        const { error: profileError } = await supabase
+          .from('profiles')
+          .update({ default_org_id: org.id })
+          .eq('id', user.id);
+        if (profileError) throw profileError;
+      }
 
       router.push('/dashboard');
     } catch (err: any) {
