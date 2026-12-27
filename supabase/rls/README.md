@@ -21,7 +21,7 @@ It is a single transaction: if anything is wrong it rolls back and changes nothi
 - Role resolution = highest of `organization_members` (active) or a linked `staff_members` row (`is_manager` → manager). `instructor` counts as manager.
 
 ## Not changed by this script (review separately)
-- Storage bucket `policies` is **public** — policy PDFs are reachable by URL. Make it private and serve signed URLs.
+- Storage bucket `policies`: see `0004_private_policies_bucket.sql` (deploy the app first, then run it).
 - Existing RPCs (`assignment_*`, `mark_assignment_complete`, `verify_assignment`) are callable by `anon` unless they check `auth.uid()`; review their bodies.
 - The `send_competency_assignment` / `quick-function` edge functions are not in this repo.
 - `/api/*` routes use the service role after checking membership in code; RLS is the second layer for direct browser queries.

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireOrgMember, isUuid } from "@/lib/serverAuth";
+import { policyStoragePath, pathBelongsToOrg } from "@/lib/policyFiles";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -69,6 +70,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
+    // fileUrl is a storage path (or legacy URL); it must live in the caller's org folder,
+    // otherwise a manager could point a policy at another org's file.
+    const filePath = policyStoragePath(fileUrl);
+    if (!filePath || !pathBelongsToOrg(filePath, auth.orgId)) {
+      return NextResponse.json({ error: "Invalid file reference" }, { status: 400 });
+    }
+
     // A facility, if given, must belong to the caller's org.
     if (facilityId) {
       if (!isUuid(facilityId)) {
@@ -94,7 +102,7 @@ export async function POST(req: NextRequest) {
         facility_id: facilityId ?? null,
         title: title.trim().slice(0, 300),
         description: description ?? null,
-        file_url: fileUrl,
+        file_url: filePath,
         category: category ?? "Other",
         tags: finalTags,
         created_by: auth.userId, // from the verified session, not the body

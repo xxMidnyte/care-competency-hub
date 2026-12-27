@@ -144,15 +144,23 @@ export default function NewPolicyPage() {
       const createdBy = user.id;
 
       // 2) Upload to Supabase Storage
-      const bucket = "policies"; // make sure this exists in Supabase Storage
-      const sanitizedName = file.name.replace(/[^\w.\-]+/g, "_");
-      const path = `${organizationId}/${Date.now()}_${sanitizedName}`;
+      // The bucket is private: ask the server for a one-time signed upload URL.
+      const urlRes = await apiFetch("/api/policies/upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orgId: organizationId, filename: file.name }),
+      });
+      const urlBody = await urlRes.json().catch(() => null);
+      if (!urlRes.ok || !urlBody?.path || !urlBody?.token) {
+        setError(urlBody?.error || "Failed to start upload.");
+        setSaving(false);
+        return;
+      }
 
       const { error: uploadError } = await supabase.storage
-        .from(bucket)
-        .upload(path, file, {
-          cacheControl: "3600",
-          upsert: false,
+        .from("policies")
+        .uploadToSignedUrl(urlBody.path, urlBody.token, file, {
+          contentType: "application/pdf",
         });
 
       if (uploadError) {
@@ -162,12 +170,8 @@ export default function NewPolicyPage() {
         return;
       }
 
-      // 3) Get public URL
-      const { data: publicUrlData } = supabase.storage
-        .from(bucket)
-        .getPublicUrl(path);
-
-      const fileUrl = publicUrlData.publicUrl;
+      // 3) Store the object path; viewers get a short-lived signed URL on demand
+      const fileUrl = urlBody.path as string;
 
       // 4) Build tags array from comma-separated input
       const tags =

@@ -156,6 +156,21 @@ export default function PoliciesPage() {
     }
   }
 
+  // Policy PDFs live in a private bucket: fetch a short-lived signed URL on click.
+  async function openPolicyFile(policyId: string) {
+    const win = window.open("", "_blank"); // open synchronously so popup blockers allow it
+    try {
+      const res = await apiFetch(`/api/policies/${policyId}/file`);
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.url) throw new Error(body?.error || "Could not open the PDF.");
+      if (win) win.location.href = body.url;
+      else window.location.href = body.url;
+    } catch (err: any) {
+      win?.close();
+      setError(err.message || "Could not open the PDF.");
+    }
+  }
+
   async function saveStagedPolicy(index: number) {
     const p = stagedPolicies[index];
     const { error: saveError } = await supabase.from("policies").insert([{
@@ -273,7 +288,7 @@ export default function PoliciesPage() {
                     {p.file_url === "processing" ? (
                       <span className="text-[10px] bg-yellow-500/10 text-yellow-600 px-2 py-1 rounded-full animate-pulse font-bold">SHREDDING...</span>
                     ) : (
-                      <a href={p.file_url} target="_blank" className={btnSoft + " py-1 text-xs"}>View PDF</a>
+                      <button type="button" onClick={() => openPolicyFile(p.id)} className={btnSoft + " py-1 text-xs"}>View PDF</button>
                     )}
                   </div>
                 </div>

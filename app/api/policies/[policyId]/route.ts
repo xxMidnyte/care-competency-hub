@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireUser, requireOrgMember, isUuid, type Role } from "@/lib/serverAuth";
+import { policyStoragePath, pathBelongsToOrg } from "@/lib/policyFiles";
 
 type Ctx = { params: Promise<{ policyId: string }> };
 
@@ -66,6 +67,14 @@ export async function PATCH(req: NextRequest, context: Ctx) {
   }
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
+  }
+
+  if ("file_url" in updates) {
+    const p = policyStoragePath(updates.file_url as string);
+    if (!p || !pathBelongsToOrg(p, r.policy.org_id)) {
+      return NextResponse.json({ error: "Invalid file reference" }, { status: 400 });
+    }
+    updates.file_url = p;
   }
 
   if (updates.facility_id) {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Policy = {
   id: string;
@@ -44,6 +45,28 @@ export default function PolicyDetailPage() {
   const [facility, setFacility] = useState<Facility | null>(null);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  // The bucket is private: get a short-lived signed URL (valid ~5 min) for the PDF.
+  useEffect(() => {
+    if (!policy?.id || !policy.file_url || policy.file_url === "processing") {
+      setFileUrl(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      setFileError(null);
+      const res = await apiFetch(`/api/policies/${policy.id}/file`);
+      const body = await res.json().catch(() => null);
+      if (cancelled) return;
+      if (res.ok && body?.url) setFileUrl(body.url);
+      else setFileError(body?.error || "Could not load the PDF.");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [policy?.id, policy?.file_url]);
 
   // edit state
   const [isEditing, setIsEditing] = useState(false);
@@ -277,14 +300,20 @@ export default function PolicyDetailPage() {
             >
               {isEditing ? "Cancel edit" : "Edit metadata"}
             </button>
-            <a
-              href={policy.file_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground/75 hover:bg-muted/80 transition"
-            >
-              Open PDF in new tab
-            </a>
+            {fileUrl ? (
+              <a
+                href={fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground/75 hover:bg-muted/80 transition"
+              >
+                Open PDF in new tab
+              </a>
+            ) : (
+              <span className="text-xs text-foreground/50">
+                {fileError ?? "No PDF available"}
+              </span>
+            )}
           </div>
         </div>
 
@@ -409,11 +438,17 @@ export default function PolicyDetailPage() {
 
         {/* PDF viewer */}
         <div className="mt-4 h-[70vh] overflow-hidden rounded-lg border border-border bg-[var(--surface)]">
-          <iframe
-            src={policy.file_url}
-            className="h-full w-full"
-            title={policy.title}
-          />
+          {fileUrl ? (
+            <iframe
+              src={fileUrl}
+              className="h-full w-full"
+              title={policy.title}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-foreground/50">
+              {fileError ?? "Loading PDF…"}
+            </div>
+          )}
         </div>
       </div>
     </div>
