@@ -26,8 +26,8 @@ Deno.serve(async (req) => {
 
   // 1) Load overdue assignments (keep select minimal to avoid schema surprises)
   const { data: assignments, error: aErr } = await supabase
-    .from("assignments")
-    .select("id, org_id, facility_id, staff_id, due_date, status")
+    .from("staff_competency_assignments")
+    .select("id, org_id, facility_id, staff_id, due_date, status, competency_title")
     .not("due_date", "is", null)
     .lt("due_date", today)
     .neq("status", "completed");
@@ -91,6 +91,7 @@ Deno.serve(async (req) => {
           staff_id: a.staff_id,
           staff_user_id: staff.auth_user_id,
           staff_name: staff.full_name,
+          competency_title: a.competency_title,
           facility_id: a.facility_id,
           due_date: a.due_date,
           href: `/dashboard/assignments/${a.id}`,

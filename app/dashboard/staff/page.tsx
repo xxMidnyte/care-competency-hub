@@ -8,18 +8,10 @@ import { supabase } from "@/lib/supabaseClient";
 import ProgressShield from "@/components/ProgressShield";
 import { useOrg } from "@/hooks/useOrg";
 import { hasRoleAtLeast } from "@/lib/permissions";
+import { ASSIGNMENTS_TABLE, summarizeAssignments } from "@/lib/assignments";
+import { findMyStaff } from "@/lib/myStaff";
 
 const pill = "rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-foreground";
-
-type StaffProgressRow = {
-  staff_id: string;
-  org_id: string;
-  full_name: string | null;
-  email: string | null;
-  total_assigned: number;
-  total_completed: number;
-  completion_ratio: number;
-};
 
 type AssignmentRow = {
   id: string;
@@ -55,7 +47,6 @@ export default function StaffDashboardPage() {
   const { loading: orgLoading, org, organizationId } = useOrg();
 
   const [loading, setLoading] = useState(true);
-  const [progress, setProgress] = useState<StaffProgressRow | null>(null);
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,28 +115,21 @@ export default function StaffDashboardPage() {
         return;
       }
 
-      const { data: progressRows, error: progressError } = await supabase
-        .from("staff_competency_progress")
-        .select("*")
-        .eq("org_id", orgIdValue)
-        .eq("email", userEmail)
-        .limit(1);
-
-      if (progressError) {
-        console.error("Error loading progress:", progressError);
+      const me = await findMyStaff(orgIdValue, user).catch((err) => {
+        console.error("Staff lookup error:", err);
+        return undefined;
+      });
+      if (me === undefined) {
         setError("Unable to load your competency progress.");
         setLoading(false);
         return;
       }
 
-      const row = (progressRows && progressRows[0]) || null;
-      setProgress(row as StaffProgressRow | null);
-
-      if (row?.staff_id) {
+      if (me) {
         const { data: assignRows, error: assignError } = await supabase
-          .from("staff_competency_assignments")
+          .from(ASSIGNMENTS_TABLE)
           .select("id, competency_title, status, due_date, assigned_at")
-          .eq("staff_id", row.staff_id)
+          .eq("staff_id", me.id)
           .order("due_date", { ascending: true });
 
         if (assignError) {
@@ -170,9 +154,8 @@ export default function StaffDashboardPage() {
     load();
   }, [orgLoading, organizationId, showManageStaff]);
 
-  const completionRatio = progress?.completion_ratio ?? 0;
-  const totalAssigned = progress?.total_assigned ?? 0;
-  const totalCompleted = progress?.total_completed ?? 0;
+  const { total: totalAssigned, completed: totalCompleted } = summarizeAssignments(assignments);
+  const completionRatio = totalAssigned ? totalCompleted / totalAssigned : 0;
 
   function formatDate(dateStr: string | null) {
     if (!dateStr) return "No due date";

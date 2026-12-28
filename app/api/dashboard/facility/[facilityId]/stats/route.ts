@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireFacilityAccess } from "@/lib/serverAuth";
+import { loadFacilityStats } from "@/lib/facilityStats";
 
 export async function GET(
   req: NextRequest,
@@ -11,15 +11,17 @@ export async function GET(
   const auth = await requireFacilityAccess(req, facilityId, "manager");
   if (!auth.ok) return auth.response;
 
-  const { data, error } = await supabaseAdmin
-    .from("facility_assignment_stats")
-    .select("*")
-    .eq("facility_id", facilityId)
-    .single();
-
-  if (error) {
-    console.error("facility_assignment_stats error:", error);
-    return NextResponse.json({ error: "Failed to load stats" }, { status: 400 });
+  try {
+    const { summary } = await loadFacilityStats(auth.orgId, facilityId);
+    return NextResponse.json({
+      facility_id: facilityId,
+      total_assigned: summary.total,
+      total_completed: summary.completed,
+      overdue_count: summary.overdue,
+      percentage_complete: summary.percent,
+    });
+  } catch (error) {
+    console.error("facility stats error:", error);
+    return NextResponse.json({ error: "Failed to load stats" }, { status: 500 });
   }
-  return NextResponse.json(data);
 }

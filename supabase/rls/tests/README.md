@@ -14,3 +14,6 @@ $P -f data.sql && $P -f harness.sql && $P -f scenarios.sql   # prints PASS/FAIL 
 ```
 Last run: 40 passed, 0 failed (includes forged score, other staff, anon, direct REST-style
 UPDATEs, manager override, locked/verified rows, and function privileges).
+
+`unify.sql` tests `0006_unify_assignments.sql`: on a fresh `setup.sql` + 0002 + 0005, run
+`psql ... -d t5 -f unify.sql`. Last run: 9 passed, 0 failed.

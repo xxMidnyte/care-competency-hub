@@ -6,23 +6,31 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
 import { apiFetch } from "@/lib/apiFetch";
+import { ASSIGNMENTS_TABLE, buildAssignmentRows, isCompleted } from "@/lib/assignments";
 
 type Facility = { id: string; name: string | null };
-type StaffMember = { id: string; full_name: string | null; email: string | null };
+type StaffMember = {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  facility_id: string | null;
+};
 type Competency = {
   id: string;
   title: string | null;
+  content: string | null;
   risk: string | null;
+  risk_level: string | null;
   roles: string[] | null;
-  setting: string | null;
 };
 type Assignment = {
   id: string;
   competency_id: string;
-  status: "assigned" | "completed";
+  status: string;
   due_date: string | null;
   completed_at: string | null;
 };
+const ASSIGNMENT_COLUMNS = "id, competency_id, status, due_date, completed_at";
 type CompetencyRow = { competency: Competency; assignment: Assignment | null };
 
 type FacilitySnapshot = {
@@ -38,7 +46,7 @@ type StaffSummaryRow = {
   role_title: string | null;
   facility_id: string;
   overdue_count: number;
-  next_overdue_due_at: string | null;
+  next_due_date: string | null;
 };
 type Drill = {
   id: string;
@@ -240,7 +248,7 @@ export default function ManagerDashboardPage() {
 
       const { data, error } = await supabase
         .from("staff_members")
-        .select("id, full_name, email")
+        .select("id, full_name, email, facility_id")
         .eq("org_id", organizationId)
         .eq("facility_id", selectedFacilityId)
         .order("full_name", { ascending: true });
@@ -266,7 +274,7 @@ export default function ManagerDashboardPage() {
 
       const { data: comps, error: compError } = await supabase
         .from("competency_templates")
-        .select("id, title, risk, roles, setting")
+        .select("id, title, content, risk, risk_level, roles")
         .eq("org_id", organizationId)
         .order("created_at", { ascending: false });
 
@@ -278,11 +286,11 @@ export default function ManagerDashboardPage() {
       }
 
       const { data: assigns, error: assignError } = await supabase
-        .from("competency_assignments")
-        .select("id, competency_id, status, due_date, completed_at")
+        .from(ASSIGNMENTS_TABLE)
+        .select(`${ASSIGNMENT_COLUMNS}, competency_title, competency_risk`)
         .eq("org_id", organizationId)
-        .eq("facility_id", selectedFacilityId)
-        .eq("staff_id", selectedStaffId);
+        .eq("staff_id", selectedStaffId)
+        .order("assigned_at", { ascending: true }); // latest wins below
 
       if (assignError) {
         console.error("Assignments load error:", assignError);
@@ -301,6 +309,23 @@ export default function ManagerDashboardPage() {
         assignment: assignmentsByComp.get(c.id) || null,
       }));
 
+      // Assigned items that aren't in this org's own list (e.g. from the shared library)
+      const listed = new Set(rows.map((r) => r.competency.id));
+      assignmentsByComp.forEach((a: any) => {
+        if (listed.has(a.competency_id)) return;
+        rows.push({
+          competency: {
+            id: a.competency_id,
+            title: a.competency_title ?? "Untitled competency",
+            content: null,
+            risk: a.competency_risk,
+            risk_level: null,
+            roles: null,
+          },
+          assignment: a as Assignment,
+        });
+      });
+
       setCompetencyRows(rows);
       setRowsLoading(false);
     }
@@ -309,21 +334,26 @@ export default function ManagerDashboardPage() {
   }, [organizationId, selectedFacilityId, selectedStaffId]);
 
   async function handleAssign(competencyId: string) {
-    if (!organizationId || !selectedFacilityId || !selectedStaffId) return;
+    const competency = competencyRows.find((r) => r.competency.id === competencyId)?.competency;
+    const member = staff.find((s) => s.id === selectedStaffId);
+    if (!organizationId || !competency || !member) return;
     setSaving(true);
 
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
     const { data, error } = await supabase
-      .from("competency_assignments")
-      .insert({
-        org_id: organizationId,
-        facility_id: selectedFacilityId,
-        staff_id: selectedStaffId,
-        competency_id: competencyId,
-        status: "assigned",
-        due_date: null,
-        completed_at: null,
-      })
-      .select("id, competency_id, status, due_date, completed_at")
+      .from(ASSIGNMENTS_TABLE)
+      .insert(
+        buildAssignmentRows({
+          orgId: organizationId,
+          assignedBy: user?.id ?? null,
+          competency,
+          staff: [member],
+        })
+      )
+      .select(ASSIGNMENT_COLUMNS)
       .single();
 
     if (error) {
@@ -354,10 +384,10 @@ export default function ManagerDashboardPage() {
     setSaving(true);
 
     const { data, error } = await supabase
-      .from("competency_assignments")
-      .update({ due_date: newDueDate })
+      .from(ASSIGNMENTS_TABLE)
+      .update({ due_date: newDueDate || null })
       .eq("id", assignmentId)
-      .select("id, competency_id, status, due_date, completed_at")
+      .select(ASSIGNMENT_COLUMNS)
       .single();
 
     if (error) {
@@ -387,13 +417,9 @@ export default function ManagerDashboardPage() {
     setSaving(true);
 
     const now = new Date().toISOString();
-
-    const { data, error } = await supabase
-      .from("competency_assignments")
-      .update({ status: "completed", completed_at: now })
-      .eq("id", assignmentId)
-      .select("id, competency_id, status, due_date, completed_at")
-      .single();
+    const { error } = await supabase.rpc("assignment_mark_complete", {
+      p_assignment_id: assignmentId,
+    });
 
     if (error) {
       console.error("Mark complete error:", error);
@@ -404,8 +430,8 @@ export default function ManagerDashboardPage() {
 
     setCompetencyRows((prev) =>
       prev.map((row) =>
-        row.competency.id === competencyId
-          ? { ...row, assignment: data as Assignment }
+        row.competency.id === competencyId && row.assignment
+          ? { ...row, assignment: { ...row.assignment, status: "completed", completed_at: now } }
           : row
       )
     );
@@ -866,8 +892,8 @@ export default function ManagerDashboardPage() {
                                     {row.overdue_count}
                                   </td>
                                   <td className="px-4 py-3 text-foreground/60">
-                                    {row.next_overdue_due_at
-                                      ? row.next_overdue_due_at.slice(0, 10)
+                                    {row.next_due_date
+                                      ? row.next_due_date.slice(0, 10)
                                       : "—"}
                                   </td>
                                 </tr>
@@ -968,7 +994,7 @@ export default function ManagerDashboardPage() {
                           {competencyRows.map((row) => {
                             const { competency, assignment } = row;
                             const isAssigned = !!assignment;
-                            const isCompleted = assignment?.status === "completed";
+                            const isDone = isCompleted(assignment?.status);
                             const roles = competency.roles || [];
 
                             return (
@@ -994,13 +1020,13 @@ export default function ManagerDashboardPage() {
                                 </td>
 
                                 <td className="px-4 py-3">
-                                  {riskBadge(competency.risk)}
+                                  {riskBadge(competency.risk_level ?? competency.risk)}
                                 </td>
 
                                 <td className="px-4 py-3">
                                   {isAssigned ? (
                                     <span className="rounded-full bg-muted px-2 py-1 text-[11px] text-foreground/70">
-                                      {isCompleted ? "Completed" : "Assigned"}
+                                      {isDone ? "Completed" : "Assigned"}
                                     </span>
                                   ) : (
                                     <span className="text-sm text-foreground/60">
@@ -1010,7 +1036,7 @@ export default function ManagerDashboardPage() {
                                 </td>
 
                                 <td className="px-4 py-3">
-                                  {isAssigned && !isCompleted ? (
+                                  {isAssigned && !isDone ? (
                                     <input
                                       type="date"
                                       className={input}
@@ -1027,7 +1053,7 @@ export default function ManagerDashboardPage() {
                                         )
                                       }
                                     />
-                                  ) : isCompleted && assignment?.completed_at ? (
+                                  ) : isDone && assignment?.completed_at ? (
                                     <span className="text-sm text-foreground/60">
                                       Done {assignment.completed_at.slice(0, 10)}
                                     </span>
@@ -1048,7 +1074,7 @@ export default function ManagerDashboardPage() {
                                     >
                                       Assign
                                     </button>
-                                  ) : !isCompleted ? (
+                                  ) : !isDone ? (
                                     <button
                                       onClick={() =>
                                         handleMarkComplete(

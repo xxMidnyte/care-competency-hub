@@ -5,10 +5,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { ASSIGNMENTS_TABLE, buildAssignmentRows } from "@/lib/assignments";
 
 const COMPETENCY_TABLE = "competency_templates"; // change if needed
 const STAFF_TABLE = "staff_members";
-const ASSIGNMENTS_TABLE = "staff_competency_assignments";
 
 type Facility = {
   id: string;
@@ -177,20 +177,14 @@ export default function ManagerAssignPage() {
     setSuccess(null);
 
     try {
-      const contentSnapshot = competency.content ?? "(No detailed content stored.)";
-
-      const payload = Array.from(selectedStaffIds).map((staffId) => ({
-        org_id: organizationId,
-        staff_id: staffId,
-        competency_id: competency.id,
-        assigned_by: userId,
-        due_date: dueDate || null,
-        status: "assigned",
-        notes: notes || null,
-        competency_title: competency.title,
-        competency_content: contentSnapshot,
-        competency_risk: competencyRisk,
-      }));
+      const payload = buildAssignmentRows({
+        orgId: organizationId,
+        assignedBy: userId,
+        competency,
+        staff: staff.filter((s) => selectedStaffIds.has(s.id)),
+        dueDate,
+        notes,
+      });
 
       const { error: insertError } = await supabase
         .from(ASSIGNMENTS_TABLE)

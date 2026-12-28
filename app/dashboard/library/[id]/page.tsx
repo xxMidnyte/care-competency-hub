@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { ASSIGNMENTS_TABLE, buildAssignmentRows } from "@/lib/assignments";
 import { ArrowLeft, ClipboardCopy, Users } from "lucide-react";
 
 const LIBRARY_ORG_ID = "00000000-0000-0000-0000-000000000001";
@@ -24,6 +25,7 @@ type Competency = {
 
 type StaffMember = {
   id: string;
+  facility_id: string | null;
   full_name: string | null;
   email: string | null;
 };
@@ -302,7 +304,7 @@ export default function CompetencyDetailPage() {
       if (canAssign && showAssignPanel) {
         const { data: staffRows, error: staffErr } = await supabase
           .from("staff_members")
-          .select("id, full_name, email")
+          .select("id, full_name, email, facility_id")
           .eq("org_id", organizationId)
           .order("full_name");
 
@@ -585,17 +587,16 @@ export default function CompetencyDetailPage() {
                     setAssignError(null);
                     setAssignSuccess(null);
 
-                    const payload = selectedStaffIds.map((id) => ({
-                      org_id: organizationId,
-                      staff_id: id,
-                      competency_id: competency.id,
-                      status: "assigned",
-                      due_date: dueDate || null,
-                      notes: notes || null,
-                      assigned_by: userId,
-                    }));
+                    const payload = buildAssignmentRows({
+                      orgId: organizationId,
+                      assignedBy: userId,
+                      competency,
+                      staff: staff.filter((s) => selectedStaffIds.includes(s.id)),
+                      dueDate,
+                      notes,
+                    });
 
-                    const { error: insErr } = await supabase.from("staff_competency_assignments").insert(payload);
+                    const { error: insErr } = await supabase.from(ASSIGNMENTS_TABLE).insert(payload);
 
                     setAssigning(false);
 

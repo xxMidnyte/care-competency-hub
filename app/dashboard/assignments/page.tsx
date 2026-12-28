@@ -357,6 +357,9 @@ export default function AssignmentsPage() {
     try {
       const payload: any = { status: nextStatus };
       payload.due_date = nextDueDate ? nextDueDate : null;
+      const wasCompleted = (editing.dbStatus || "").toLowerCase() === "completed";
+      if (nextStatus === "completed" && !wasCompleted) payload.completed_at = new Date().toISOString();
+      if (nextStatus !== "completed" && wasCompleted) payload.completed_at = null;
 
       const { error: updateErr } = await supabase
         .from("staff_competency_assignments")

@@ -2,6 +2,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkEdgeSecret } from "../_shared/auth.ts";
 
+// Shared competency templates (same id as in app/dashboard/library)
+const LIBRARY_ORG_ID = "00000000-0000-0000-0000-000000000001";
+
 type ProcessEventBody = { event_id: string };
 
 const CORS = {
@@ -301,14 +304,29 @@ Deno.serve(async (req) => {
           const competencyId = act?.competency_id;
           if (!staffId || !competencyId) continue;
 
-          await supabase.from("assignments").insert({
+          // Same row shape as buildAssignmentRows() in lib/assignments.ts: the content
+          // snapshot is what the quiz is read from. Errors mark the automation run failed.
+          const { data: comp, error: compErr } = await supabase
+            .from("competency_templates")
+            .select("id, title, content, risk, risk_level")
+            .eq("id", competencyId)
+            .in("org_id", [org_id, LIBRARY_ORG_ID])
+            .maybeSingle();
+          if (compErr) throw new Error(compErr.message);
+          if (!comp) throw new Error(`create_assignment: competency ${competencyId} not found`);
+
+          const { error: insErr } = await supabase.from("staff_competency_assignments").insert({
             org_id,
             staff_id: staffId,
             facility_id: facilityId ?? null,
-            competency_id: competencyId,
+            competency_id: comp.id,
+            competency_title: comp.title,
+            competency_content: comp.content,
+            competency_risk: comp.risk_level ?? comp.risk ?? null,
             status: "assigned",
             due_date: act?.due_date ?? null,
           });
+          if (insErr) throw new Error(insErr.message);
         }
       }
 

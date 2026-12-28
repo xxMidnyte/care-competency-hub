@@ -36,6 +36,12 @@ Edge functions (set as Supabase secrets): `EDGE_FUNCTION_SECRET` (required by `e
   (`0005_assignment_integrity.sql`), not just the UI.
 - `supabase/rls/tests/` holds a local Postgres test harness for those functions.
 
+## Assignments
+
+One table: `staff_competency_assignments`. Create rows with `buildAssignmentRows()` (`lib/assignments.ts`)
+so the competency content (and its quiz) is saved with the assignment. `competency_assignments` and
+`assignments` are read-only history after `supabase/rls/0006_unify_assignments.sql`; don't use them.
+
 ## Features (plan entitlements)
 
 `lib/features.ts` is the only definition. Values are stored in `organizations.feature_flags`; dev orgs
@@ -47,6 +53,3 @@ These checks hide pages; they are not enforced by API routes or RLS.
 
 - ~120 lint warnings (`any` types, React-compiler hook rules) — downgraded from errors so CI gates new real errors.
 - Rate limiting is in-memory per server instance (use a shared store such as Upstash for strict limits).
-- Three assignment tables: `/dashboard/manager` and `/dashboard/my-competencies` use `competency_assignments`;
-  the library, `/dashboard/manager/assign` and `/dashboard/assignments` use `staff_competency_assignments`
-  (the one with quiz/evidence/verify rules); some facility API routes read `staff_competencies`.
