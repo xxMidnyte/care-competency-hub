@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { hasFeature } from "@/lib/permissions";
 import {
   PlusCircle,
   Flag,
@@ -66,15 +67,7 @@ export default function DeficiencyListPage() {
   const { loading: orgLoading, org, organizationId } = useOrg();
   const userRole = org?.role ?? "staff";
 
-  const isDevOrg = org?.isDevOrg ?? false;
-
-  // Back compat: accept both flags
-  const hasDefModule =
-    (org?.featureFlags as any)?.has_deficiency_module ??
-    (org?.featureFlags as any)?.has_survey_shield ??
-    false;
-
-  const hasModuleAccess = isDevOrg || !!hasDefModule;
+  const hasModuleAccess = hasFeature(org, "survey_shield");
 
   const canManage =
     userRole === "dev" || userRole === "admin" || userRole === "manager";

@@ -174,17 +174,34 @@ export default function MyCompetenciesPage() {
     if (orgLoading) return;
 
     async function loadStaff() {
+      const stop = (message: string) => {
+        setError(message);
+        setLoading(false);
+      };
+
+      if (!organizationId) return stop("Unable to load your organization.");
+
       const { data } = await supabase.auth.getUser();
       if (!data?.user?.email) return router.push("/login");
 
-      const { data: staffRow } = await supabase
+      const { data: staffRow, error: staffErr } = await supabase
         .from("staff_members")
         .select("id, full_name, email, org_id, facility_id")
-        .eq("org_id", organizationId!)
+        .eq("org_id", organizationId)
         .eq("email", data.user.email)
         .maybeSingle();
 
-      setStaff(staffRow || null);
+      if (staffErr) {
+        console.error("Staff lookup error:", staffErr);
+        return stop("Unable to load your staff profile.");
+      }
+      if (!staffRow) {
+        return stop(
+          "We couldn't find a staff profile linked to your account. Please contact your manager."
+        );
+      }
+
+      setStaff(staffRow);
     }
 
     loadStaff();
@@ -198,11 +215,18 @@ export default function MyCompetenciesPage() {
     async function load() {
       setLoading(true);
 
-      const { data: assigns } = await supabase
+      const { data: assigns, error: assignErr } = await supabase
         .from("competency_assignments")
         .select("id, org_id, staff_id, competency_id, due_date, status, completed_at")
         .eq("staff_id", staff!.id) // Using ! here is now safe because of the if statement above
         .order("due_date");
+
+      if (assignErr) {
+        console.error("Assignments load error:", assignErr);
+        setError("Unable to load your competencies.");
+        setLoading(false);
+        return;
+      }
 
       if (!assigns || assigns.length === 0) {
         setRows([]);
@@ -241,16 +265,28 @@ export default function MyCompetenciesPage() {
 
       if (filter === "assigned" && completed) return false;
       if (filter === "completed" && !completed) return false;
-      if (filter === "overdue" && dueState !== "overdue") return false;
-      if (filter === "due_soon" && dueState !== "due_soon") return false;
+      if (filter === "overdue" && (completed || dueState !== "overdue")) return false;
+      if (filter === "due_soon" && (completed || dueState !== "due_soon")) return false;
 
       return !q || `${c?.title ?? ""}`.toLowerCase().includes(q);
     });
   }, [rows, search, filter]);
 
+  const summary = useMemo(() => {
+    const open = rows.filter(({ a }) => a.status !== "completed");
+    return [
+      { label: "Assigned", value: open.length },
+      { label: "Overdue", value: open.filter(({ a }) => getDueState(a.due_date) === "overdue").length },
+      { label: "Due soon", value: open.filter(({ a }) => getDueState(a.due_date) === "due_soon").length },
+      { label: "Completed", value: rows.length - open.length },
+    ];
+  }, [rows]);
+
   /* ---------- Complete ---------- */
   async function markComplete(id: string) {
     setSaving(true);
+    setError(null);
+    setSuccess(null);
     const now = new Date().toISOString();
 
     const { error } = await supabase
@@ -258,7 +294,10 @@ export default function MyCompetenciesPage() {
       .update({ status: "completed", completed_at: now })
       .eq("id", id);
 
-    if (!error) {
+    if (error) {
+      console.error("Mark complete error:", error);
+      setError("Something went wrong marking this complete.");
+    } else {
       setRows((r) =>
         r.map((x) =>
           x.a.id === id ? { ...x, a: { ...x.a, status: "completed", completed_at: now } } : x
@@ -285,7 +324,24 @@ export default function MyCompetenciesPage() {
   return (
     <div className={ui.page}>
       <div className={ui.wrap}>
-        <h1 className={ui.h1}>My competencies</h1>
+        <div>
+          <h1 className={ui.h1}>My competencies</h1>
+          {staff && <p className={ui.p}>{staff.full_name || staff.email}</p>}
+        </div>
+
+        {error && <div className={ui.msgErr}>{error}</div>}
+        {success && <div className={ui.msgOk}>{success}</div>}
+
+        {staff && (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {summary.map((s) => (
+              <div key={s.label} className={`${ui.card} p-4`}>
+                <div className={ui.label}>{s.label}</div>
+                <div className="mt-1 text-2xl font-semibold">{s.value}</div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Filters */}
         <div className="flex justify-between">
@@ -311,6 +367,14 @@ export default function MyCompetenciesPage() {
 
         {/* List */}
         <div className="space-y-3">
+          {staff && !error && filtered.length === 0 && (
+            <div className={`${ui.card} p-5 ${ui.p}`}>
+              {rows.length === 0
+                ? "You don't have any competencies assigned yet."
+                : "No competencies match your filters."}
+            </div>
+          )}
+
           {filtered.map(({ a, c }) => {
             const completed = a.status === "completed";
             const risk = c?.risk_level ?? c?.risk;
@@ -323,6 +387,11 @@ export default function MyCompetenciesPage() {
                     <div className="mt-1 flex gap-2">
                       {riskBadge(risk)}
                       {dueBadge(a.due_date, completed)}
+                    </div>
+                    <div className="mt-1 text-xs text-foreground/60">
+                      {completed
+                        ? `Completed ${toDateOnly(a.completed_at) ?? ""}`
+                        : `Due ${toDateOnly(a.due_date) ?? "—"}`}
                     </div>
                   </div>
 

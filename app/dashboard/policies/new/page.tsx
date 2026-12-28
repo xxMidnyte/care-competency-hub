@@ -5,6 +5,7 @@ import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { hasFeature } from "@/lib/permissions";
 import { apiFetch } from "@/lib/apiFetch";
 
 type Facility = {
@@ -28,9 +29,7 @@ export default function NewPolicyPage() {
   const { loading: orgLoading, org, organizationId } = useOrg();
   const userRole = org?.role ?? "staff";
 
-  const isDevOrg = org?.isDevOrg ?? false;
-  const hasPolicyModule = org?.featureFlags?.has_policy_module ?? false;
-  const hasModuleAccess = isDevOrg || hasPolicyModule;
+  const hasModuleAccess = hasFeature(org, "policy_hub");
 
   const canManagePolicies =
     userRole === "dev" || userRole === "admin" || userRole === "manager";

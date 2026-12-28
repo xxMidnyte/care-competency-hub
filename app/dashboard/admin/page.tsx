@@ -4,17 +4,8 @@
 import { useEffect, useState } from "react";
 import { RequireRole } from "@/components/RequireRole";
 import { useUserContext } from "@/hooks/useUserContext";
-import type { FeatureFlags } from "@/lib/userContext";
+import { FeatureFlagManager } from "./FeatureFlagManager";
 import { supabase } from "@/lib/supabaseClient";
-
-const FEATURE_LABELS: Record<string, string> = {
-  has_policy_module: "Policy & document hub",
-  has_track_builder: "Career track builder",
-  has_survey_shield: "SurveyShield (deficiency tracking)",
-  has_ai_builder: "AI competency builder",
-  has_tracks: "Career tracks",
-  has_deficiencies: "Deficiencies",
-};
 
 type StaffMemberRow = {
   id: string;
@@ -55,56 +46,6 @@ function AdminDashboardInner() {
   const { loading, context } = useUserContext();
   const org = context?.organization ?? null;
   const orgId = org?.organizationId ?? null;
-
-  const [featureFlags, setFeatureFlags] = useState<FeatureFlags | null>(null);
-  const [featureSavingKey, setFeatureSavingKey] = useState<string | null>(null);
-  const [featureMessage, setFeatureMessage] = useState<string | null>(null);
-  const [featureError, setFeatureError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (org) {
-      setFeatureFlags(org.featureFlags || {});
-      setFeatureMessage(null);
-      setFeatureError(null);
-    }
-  }, [org]);
-
-  async function handleToggleFeature(jsonKey: keyof FeatureFlags) {
-    if (!org || !orgId) return;
-
-    if (org.isDevOrg) {
-      setFeatureMessage(
-        "Dev org sees all features as ON. Use a non-dev org to test feature-limited plans."
-      );
-      return;
-    }
-
-    const prevFlags = featureFlags || {};
-    const current = !!prevFlags[jsonKey];
-    const nextFlags: FeatureFlags = { ...prevFlags, [jsonKey]: !current };
-
-    setFeatureFlags(nextFlags);
-    setFeatureSavingKey(String(jsonKey));
-    setFeatureError(null);
-    setFeatureMessage(null);
-
-    const { error } = await supabase
-      .from("organizations")
-      .update({ feature_flags: nextFlags })
-      .eq("id", orgId);
-
-    if (error) {
-      console.error("Admin feature toggle error:", error);
-      setFeatureFlags(prevFlags);
-      setFeatureError(
-        error.message || "Failed to update feature flags. Please try again."
-      );
-    } else {
-      setFeatureMessage("Feature settings updated for this organization.");
-    }
-
-    setFeatureSavingKey(null);
-  }
 
   if (loading) {
     return (
@@ -166,82 +107,7 @@ function AdminDashboardInner() {
         </div>
       </section>
 
-      {/* Feature flags */}
-      <section className="space-y-3">
-        <h2 className={ui.h2}>Enabled features</h2>
-        <p className="max-w-xl text-xs text-muted-foreground">
-          These toggles are controlled at the organization level. Dev orgs see
-          everything enabled.
-        </p>
-
-        {org?.isDevOrg && (
-          <div className={`${ui.cardSoft} p-4 text-sm text-foreground/80`}>
-            Dev org: All features are forced <b>ON</b> visually. Use a non-dev org
-            to test locked plans.
-          </div>
-        )}
-
-        {featureError && <div className={ui.toastError}>{featureError}</div>}
-        {featureMessage && (
-          <div className={ui.toastSuccess}>{featureMessage}</div>
-        )}
-
-        <div className="grid gap-3 md:grid-cols-3">
-          {Object.entries(FEATURE_LABELS).map(([jsonKey, label]) => {
-            const enabled = org?.isDevOrg
-              ? true
-              : !!(featureFlags && featureFlags[jsonKey as keyof FeatureFlags]);
-
-            const isSaving = featureSavingKey === String(jsonKey);
-
-            return (
-              <div key={jsonKey} className={`${ui.card} p-4`}>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-semibold text-foreground">
-                      {label}
-                    </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {enabled
-                        ? "Visible in the dashboard and facility views."
-                        : "Hidden for this organization in the current plan."}
-                    </div>
-                    {!org?.isDevOrg && (
-                      <div className="mt-1 text-[11px] text-muted-foreground">
-                        Toggle to grant or remove access at the org level.
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleToggleFeature(jsonKey as keyof FeatureFlags)
-                    }
-                    disabled={org?.isDevOrg || isSaving}
-                    className={`relative inline-flex h-7 w-12 items-center rounded-full border px-1 text-[11px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-[color:var(--color-ring)] focus:ring-offset-2 focus:ring-offset-background ${
-                      enabled
-                        ? "border-primary/40 bg-primary/15 text-foreground"
-                        : "border-border bg-background text-muted-foreground"
-                    } ${org?.isDevOrg ? "cursor-not-allowed opacity-70" : ""}`}
-                  >
-                    <span
-                      className={`absolute left-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-[9px] text-background shadow transition-transform ${
-                        enabled ? "translate-x-5" : "translate-x-0"
-                      }`}
-                    >
-                      {enabled ? "✓" : ""}
-                    </span>
-                    <span className="ml-auto mr-1">
-                      {isSaving ? "…" : enabled ? "On" : "Off"}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <FeatureFlagManager org={org} />
 
       <StaffLinkManager orgId={orgId} />
 

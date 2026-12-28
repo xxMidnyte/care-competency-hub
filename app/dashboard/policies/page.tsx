@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { hasFeature } from "@/lib/permissions";
 import { apiFetch } from "@/lib/apiFetch";
 
 type Facility = {
@@ -44,7 +45,7 @@ const btnDangerSoft = "inline-flex items-center justify-center rounded-full bord
 export default function PoliciesPage() {
   const { loading: orgLoading, org, organizationId } = useOrg();
   const userRole = org?.role ?? "staff";
-  const hasModuleAccess = org?.isDevOrg || org?.featureFlags?.has_policy_module;
+  const hasModuleAccess = hasFeature(org, "policy_hub");
   const canManagePolicies = ["dev", "admin", "manager"].includes(userRole);
 
   const [loading, setLoading] = useState(true);

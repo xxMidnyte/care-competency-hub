@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { hasFeature } from "@/lib/permissions";
 
 type Facility = {
   id: string;
@@ -28,9 +29,7 @@ export default function FacilitiesPage() {
   const { loading: orgLoading, org, organizationId } = useOrg();
   const userRole = org?.role ?? "staff";
 
-  const isDevOrg = org?.isDevOrg ?? false;
-  const hasFacilityModule = org?.featureFlags?.has_facility_module ?? true; // default true so it doesn't block you yet
-  const hasModuleAccess = isDevOrg || hasFacilityModule;
+  const hasModuleAccess = hasFeature(org, "facilities");
 
   const canManageFacilities = userRole === "dev" || userRole === "admin";
 

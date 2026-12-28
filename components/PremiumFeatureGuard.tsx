@@ -5,7 +5,7 @@ import { ReactNode } from "react";
 import Link from "next/link";
 import { useUserContext } from "@/hooks/useUserContext";
 import { hasFeature } from "@/lib/permissions";
-import type { OrgFeatureKey } from "@/lib/userContext";
+import type { OrgFeatureKey } from "@/lib/features";
 
 type PremiumFeatureGuardProps = {
   feature: OrgFeatureKey;
@@ -25,17 +25,16 @@ export function PremiumFeatureGuard({
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-border bg-[var(--surface-soft)] p-4 text-sm text-foreground/50">
+      <div className="m-6 rounded-xl border border-border bg-[var(--surface-soft)] p-4 text-sm text-foreground/50">
         Loading access…
       </div>
     );
   }
 
-  const enabled = hasFeature(org, feature);
-
-  if (!enabled) {
+  // With no organization, let the page show its own "no organization" message.
+  if (org && !hasFeature(org, feature)) {
     return (
-      <div className="rounded-xl border border-dashed border-border bg-[var(--surface-soft)] p-6">
+      <div className="m-6 rounded-xl border border-dashed border-border bg-[var(--surface-soft)] p-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-foreground/50">
           Premium feature locked
         </p>

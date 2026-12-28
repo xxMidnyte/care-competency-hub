@@ -1,6 +1,6 @@
 // lib/permissions.ts
 import type { OrganizationContext, OrganizationRole } from "./userContext";
-import type { OrgFeatureKey } from "@/hooks/useOrg";
+import type { OrgFeatureKey } from "./features";
 
 export const ROLE_RANK: Record<OrganizationRole, number> = {
   dev: 4,
@@ -28,10 +28,6 @@ export function hasFeature(
   organization: OrganizationContext | null,
   featureKey: OrgFeatureKey
 ): boolean {
-  if (!organization) return false;
-
-  // Dev in dev org: all features ON
-  if (organization.role === "dev" && organization.isDevOrg) return true;
-
-  return Boolean(organization.features?.[featureKey]);
+  // Dev orgs are already resolved to "everything on" in resolveFeatures().
+  return organization?.features[featureKey] ?? false;
 }

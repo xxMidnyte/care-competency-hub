@@ -24,17 +24,15 @@ type StaffMember = {
 
 type Competency = {
   id: string;
-  org_id: string;
-  title: string;
-  content?: string | null;
-  body?: string | null;
-  risk_level?: string | null;
+  title: string | null;
+  content: string | null;
+  risk: string | null;
+  risk_level: string | null;
 };
 
 export default function ManagerAssignPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const competencyId = searchParams.get("competencyId");
 
   const { loading: orgLoading, org, organizationId } = useOrg();
 
@@ -57,7 +55,11 @@ export default function ManagerAssignPage() {
   const [dueDate, setDueDate] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
 
-  const [competency, setCompetency] = useState<Competency | null>(null);
+  const [competencies, setCompetencies] = useState<Competency[]>([]);
+  // ?competencyId=... preselects; otherwise the manager picks from the list
+  const [competencyId, setCompetencyId] = useState(searchParams.get("competencyId") ?? "");
+  const competency = competencies.find((c) => c.id === competencyId) ?? null;
+  const competencyRisk = competency?.risk_level ?? competency?.risk ?? null;
 
   const visibleStaff = useMemo(() => {
     if (!selectedFacilityId) return staff;
@@ -128,29 +130,26 @@ export default function ManagerAssignPage() {
 
       setStaff(staffData || []);
 
-      if (competencyId) {
-        const { data: compData, error: compError } = await supabase
-          .from(COMPETENCY_TABLE)
-          .select("id, org_id, title, content, body, risk_level")
-          .eq("id", competencyId)
-          .eq("org_id", organizationId)
-          .single();
+      const { data: compData, error: compError } = await supabase
+        .from(COMPETENCY_TABLE)
+        .select("id, title, content, risk, risk_level")
+        .eq("org_id", organizationId)
+        .order("title", { ascending: true });
 
-        if (compError || !compData) {
-          console.error("Competency load error:", compError);
-          setError("Unable to load selected competency.");
-          setLoading(false);
-          return;
-        }
-
-        setCompetency(compData as Competency);
+      if (compError) {
+        console.error("Competencies load error:", compError);
+        setError("Unable to load competencies.");
+        setLoading(false);
+        return;
       }
+
+      setCompetencies((compData ?? []) as Competency[]);
 
       setLoading(false);
     }
 
     load();
-  }, [organizationId, orgLoading, competencyId]);
+  }, [organizationId, orgLoading]);
 
   function toggleStaffSelection(id: string) {
     setSelectedStaffIds((prev) => {
@@ -165,7 +164,7 @@ export default function ManagerAssignPage() {
     if (!organizationId || !userId) return;
 
     if (!competency) {
-      setError("No competency loaded to assign.");
+      setError("Choose a competency to assign.");
       return;
     }
     if (selectedStaffIds.size === 0) {
@@ -178,8 +177,7 @@ export default function ManagerAssignPage() {
     setSuccess(null);
 
     try {
-      const contentSnapshot =
-        competency.content ?? competency.body ?? "(No detailed content stored.)";
+      const contentSnapshot = competency.content ?? "(No detailed content stored.)";
 
       const payload = Array.from(selectedStaffIds).map((staffId) => ({
         org_id: organizationId,
@@ -191,7 +189,7 @@ export default function ManagerAssignPage() {
         notes: notes || null,
         competency_title: competency.title,
         competency_content: contentSnapshot,
-        competency_risk: competency.risk_level ?? null,
+        competency_risk: competencyRisk,
       }));
 
       const { error: insertError } = await supabase
@@ -255,22 +253,33 @@ export default function ManagerAssignPage() {
           </div>
         ) : (
           <>
-            {competency && (
-              <div className="rounded-xl border border-border bg-[var(--surface-soft)] p-4">
-                <p className="text-xs uppercase tracking-wide text-foreground/50">
-                  Selected competency
+            <div className="space-y-2 rounded-xl border border-border bg-[var(--surface-soft)] p-4">
+              <label htmlFor="competency" className="text-sm font-semibold">
+                Competency
+              </label>
+              <select
+                id="competency"
+                value={competency ? competencyId : ""}
+                onChange={(e) => setCompetencyId(e.target.value)}
+                className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground shadow-sm outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="">
+                  {competencies.length === 0
+                    ? "No competencies yet. Create one in the library first."
+                    : "Choose a competency…"}
+                </option>
+                {competencies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title || "Untitled competency"}
+                  </option>
+                ))}
+              </select>
+              {competencyRisk && (
+                <p className="text-xs text-foreground/50">
+                  Risk level: <span className="font-medium">{competencyRisk.toUpperCase()}</span>
                 </p>
-                <p className="mt-1 text-sm font-medium">{competency.title}</p>
-                {competency.risk_level && (
-                  <p className="mt-1 text-xs text-foreground/50">
-                    Risk level:{" "}
-                    <span className="font-medium">
-                      {competency.risk_level.toUpperCase()}
-                    </span>
-                  </p>
-                )}
-              </div>
-            )}
+              )}
+            </div>
 
             {error && (
               <div className="rounded-md border border-red-500/40 bg-red-950/40 px-4 py-2 text-sm text-red-200">

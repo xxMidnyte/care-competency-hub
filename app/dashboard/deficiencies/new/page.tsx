@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { hasFeature } from "@/lib/permissions";
 import { AlertTriangle, ArrowLeft, ClipboardList, Flag, Save } from "lucide-react";
 
 const ui = {
@@ -32,11 +33,6 @@ const ui = {
   req: "text-rose-400",
 };
 
-function normalizeHasModule(featureFlags: any) {
-  // keep backward compat: some places used has_deficiency_module, some used has_survey_shield
-  return !!(featureFlags?.has_deficiency_module ?? featureFlags?.has_survey_shield);
-}
-
 export default function NewDeficiencyPage() {
   const router = useRouter();
 
@@ -44,9 +40,7 @@ export default function NewDeficiencyPage() {
   const { loading: orgLoading, org, organizationId } = useOrg();
   const userRole = org?.role ?? "staff";
 
-  const isDevOrg = org?.isDevOrg ?? false;
-  const hasDefModule = normalizeHasModule(org?.featureFlags);
-  const hasModuleAccess = isDevOrg || hasDefModule;
+  const hasModuleAccess = hasFeature(org, "survey_shield");
 
   const canManage =
     userRole === "dev" || userRole === "admin" || userRole === "manager";

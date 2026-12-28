@@ -153,10 +153,10 @@ export function DashboardSidebar() {
               active={isActive("/dashboard/facilities")}
             />
             <SidebarLink
-              href="/dashboard/competencies"
+              href="/dashboard/library"
               label="Competencies"
               icon={<ShieldCheck className="h-4 w-4" />}
-              active={isActive("/dashboard/competencies")}
+              active={isActive("/dashboard/library")}
             />
             <SidebarLink
               href="/dashboard/assignments"

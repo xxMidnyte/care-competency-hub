@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { useOrg } from "@/hooks/useOrg";
+import { hasFeature } from "@/lib/permissions";
 import { apiFetch } from "@/lib/apiFetch";
 
 type Deficiency = {
@@ -73,9 +74,7 @@ export default function DeficiencyDetailPage() {
   const { loading: orgLoading, org, organizationId } = useOrg();
   const userRole = org?.role ?? "staff";
 
-  const isDevOrg = org?.isDevOrg ?? false;
-  const hasDefModule = org?.featureFlags?.has_deficiency_module ?? false;
-  const hasModuleAccess = isDevOrg || hasDefModule;
+  const hasModuleAccess = hasFeature(org, "survey_shield");
 
   const canEditPoc =
     userRole === "dev" || userRole === "admin" || userRole === "manager";
